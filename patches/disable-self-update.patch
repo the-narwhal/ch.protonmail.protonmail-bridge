@@ -14,7 +14,7 @@ index e824ab5..de8fdec 100644
  		var version updater.VersionInfo
  		var err error
 diff --git a/internal/frontend/bridge-gui/bridge-gui/qml/GeneralSettings.qml b/internal/frontend/bridge-gui/bridge-gui/qml/GeneralSettings.qml
-index b81ab7f..c010ed9 100644
+index b81ab7f..2697fa9 100644
 --- a/internal/frontend/bridge-gui/bridge-gui/qml/GeneralSettings.qml
 +++ b/internal/frontend/bridge-gui/bridge-gui/qml/GeneralSettings.qml
 @@ -35,6 +35,7 @@ SettingsView {
@@ -25,3 +25,11 @@ index b81ab7f..c010ed9 100644
          checked: Backend.isAutomaticUpdateOn
          colorScheme: root.colorScheme
          description: qsTr("Bridge will automatically update in the background.")
+@@ -67,6 +68,7 @@ SettingsView {
+     }
+     SettingsItem {
+         id: beta
++        visible: false
+         Layout.fillWidth: true
+         checked: Backend.isBetaEnabled
+         colorScheme: root.colorScheme
