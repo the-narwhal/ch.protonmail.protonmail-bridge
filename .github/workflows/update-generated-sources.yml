@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.head_ref || github.ref }}
 
@@ -67,7 +67,7 @@ jobs:
           test "$(git -C _bridge rev-parse HEAD)" = "$COMMIT" \
             || { echo "::error::tag does not match the commit in the manifest"; exit 1; }
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.changed.outputs.needed == 'true'
         with:
           go-version-file: _bridge/go.mod
@@ -86,7 +86,7 @@ jobs:
 
       - name: Upload regenerated sources
         if: failure() && steps.changed.outputs.needed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: go-sources
           path: |
