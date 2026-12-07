@@ -17,6 +17,10 @@ concurrency:
 permissions:
   contents: write
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   regenerate:
     runs-on: ubuntu-latest
@@ -34,14 +38,19 @@ jobs:
 
       - name: Check whether the tag changed
         id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          TAG: ${{ steps.src.outputs.tag }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
+          if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "needed=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          git show FETCH_HEAD:ch.protonmail.protonmail-bridge.yaml > /tmp/base.yaml
-          BASE_TAG=$(python3 .github/scripts/manifest_info.py /tmp/base.yaml | sed -n 's/^tag=//p')
-          if [ "$BASE_TAG" = "${{ steps.src.outputs.tag }}" ]; then
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git show FETCH_HEAD:ch.protonmail.protonmail-bridge.yaml > "$RUNNER_TEMP/base.yaml"
+          BASE_TAG=$(python3 .github/scripts/manifest_info.py --allow-missing \
+            --field tag "$RUNNER_TEMP/base.yaml")
+          if [ "$BASE_TAG" = "$TAG" ]; then
             echo "needed=false" >> "$GITHUB_OUTPUT"
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
@@ -49,10 +58,13 @@ jobs:
 
       - name: Clone proton-bridge
         if: steps.changed.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.src.outputs.tag }}
+          COMMIT: ${{ steps.src.outputs.commit }}
         run: |
-          git clone --quiet --depth=1 --branch "${{ steps.src.outputs.tag }}" \
+          git clone --quiet --depth=1 --branch "$TAG" \
             https://github.com/ProtonMail/proton-bridge.git _bridge
-          test "$(git -C _bridge rev-parse HEAD)" = "${{ steps.src.outputs.commit }}" \
+          test "$(git -C _bridge rev-parse HEAD)" = "$COMMIT" \
             || { echo "::error::tag does not match the commit in the manifest"; exit 1; }
 
       - uses: actions/setup-go@v5
@@ -68,17 +80,29 @@ jobs:
           (cd _bridge && "$(go env GOPATH)/bin/flatpak-go-mod" .)
           cp _bridge/go.mod.yml _bridge/modules.txt .
 
+      - name: Check upstream pins and patches
+        if: steps.changed.outputs.needed == 'true'
+        run: python3 .github/scripts/check_upstream.py _bridge
+
+      - name: Upload regenerated sources
+        if: failure() && steps.changed.outputs.needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-sources
+          path: |
+            go.mod.yml
+            modules.txt
+          if-no-files-found: ignore
+
       - name: Commit and push
         if: steps.changed.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.src.outputs.tag }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add go.mod.yml modules.txt
           if ! git diff --cached --quiet; then
-            git commit -m "go: regenerate module sources for ${{ steps.src.outputs.tag }}"
+            git commit -m "go: regenerate module sources for $TAG"
             git push
           fi
-
-      - name: Check upstream pins and patches
-        if: steps.changed.outputs.needed == 'true'
-        run: python3 .github/scripts/check_upstream.py _bridge
